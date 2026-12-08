@@ -44,11 +44,12 @@ struct entry {
     char  *data;           // = tar_buf + header_offset + 512
 };
 
-static struct entry entries[1024];
+#define MAX_ENTRIES 1024
+static struct entry entries[MAX_ENTRIES];
 static int n_entries = 0;
 
 static struct entry *find_entry(const char *path) {
-    for(int i = 0; i < n_entries; i++)
+    for(int i = n_entries - 1; i >= 0; i--) // handle duplicates, last wins
         if(strcmp(entries[i].path, path) == 0)
             return &entries[i];
     return NULL;
@@ -130,6 +131,7 @@ int my_read(const char *path, char *buffer, size_t size, off_t offset, struct fu
 int my_readlink(const char *path, char *buffer, size_t size) {
     struct entry *e = find_entry(path);
     if(!e) return -ENOENT;
+    if(e->type != '2') return -EINVAL;
     strncpy(buffer, e->linkname, size-1);
     buffer[size-1] = '\0';
 
@@ -138,11 +140,15 @@ int my_readlink(const char *path, char *buffer, size_t size) {
 
 int main(int argc, char *argv[])
 {
-    load_tar("test.tar");
+    if(load_tar("test.tar") < 0) {
+        perror("test.tar");
+        return 1;
+    }
 
     // read tar header
     int offset = 0;
     while(offset + 512 <= tar_len) {
+        if(n_entries >= MAX_ENTRIES) break;
         struct tar_header *header = (struct tar_header *)(tar_buf + offset);
         if (header->name[0] == '\0') break;
 
@@ -150,7 +156,8 @@ int main(int argc, char *argv[])
         long size = strtol(header->size, NULL, 8); 
         
         struct entry *e = &entries[n_entries];
-        snprintf(e->path, sizeof(e->path), "/%s", header->name);   // add the leading '/'
+        snprintf(e->path, sizeof(e->path), "/%.100s", header->name);   // add the leading '/', name may not be NUL-terminated
+
         size_t pathlen = strlen(e->path);
         if(pathlen > 1 && e->path[pathlen-1] == '/') e->path[pathlen-1] = '\0'; // strip trailing slash
         e->mode = strtol(header->mode, NULL, 8);
@@ -159,7 +166,10 @@ int main(int argc, char *argv[])
         e->mtime = strtol(header->mtime, NULL, 8);
         e->type = header->typeflag;
         e->size = size;
-        if(e->type == '2') strncpy(e->linkname, header->linkname, sizeof(e->linkname));
+        if(e->type == '2'){
+            strncpy(e->linkname, header->linkname, 100);
+            e->linkname[100] = '\0';
+        }
         e->data = tar_buf + offset + 512;
         n_entries++;
 
