@@ -18,8 +18,6 @@
  *       * Victim (from clean-first region): LRU clean page; if none, LRU dirty page.
  *   - NO linear search anywhere (lookup and clean-victim search).
  *   - NO std::map / std::unordered_map.
- *   - Each simulation keeps `unsigned long __internal_bus_cycles = 0;`,
- *     ++ on every page miss. Never print it, never use it for decisions.
  */
 
 #include <cstdint>
@@ -311,8 +309,6 @@ private:
     DList     list_;
     HashTable table_;
     Stats     stats_;
-
-    unsigned long __internal_bus_cycles = 0;   /* ++ on every miss; never print */
 };
 
 LRUCache::LRUCache(uint32_t frames)
@@ -351,7 +347,7 @@ void LRUCache::access(uint64_t page, bool write)
 {
     /* TODO:
      *   hit  -> stats_.hit++, mark dirty if write, move to MRU
-     *   miss -> stats_.miss++, __internal_bus_cycles++,
+     *   miss -> stats_.miss++,
      *           evict if full, insert new node at MRU (dirty = write)
      */
 
@@ -364,7 +360,6 @@ void LRUCache::access(uint64_t page, bool write)
     }
     else{
         stats_.miss++;
-        __internal_bus_cycles++;
         Node *n = alloc_node();
         n->page = page;
         n->dirty = write;
@@ -405,8 +400,6 @@ private:
     DList working_;
     DList cf_clean_;
     DList cf_dirty_;
-
-    unsigned long __internal_bus_cycles = 0;   /* ++ on every miss; never print */
 };
 
 CFLRUCache::CFLRUCache(uint32_t frames)
@@ -480,7 +473,7 @@ void CFLRUCache::access(uint64_t page, bool write)
     /* TODO:
      *   hit  (either region) -> hit++, dirty |= write, move to working MRU
      *                           (keep both regions within capacity)
-     *   miss -> miss++, __internal_bus_cycles++, evict if full,
+     *   miss -> miss++, evict if full,
      *           insert at working MRU, migrate if working region overflows
      *
      *   Think about: what happens to the clean-page index when a page
@@ -503,7 +496,6 @@ void CFLRUCache::access(uint64_t page, bool write)
      }
      else{
         stats_.miss++;
-        __internal_bus_cycles++;
         Node* n = alloc_node();
         n->page = page;
         n->dirty = write;

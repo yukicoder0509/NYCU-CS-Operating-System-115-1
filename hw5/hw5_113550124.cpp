@@ -265,8 +265,6 @@ private:
     DList     list_;
     HashTable table_;
     Stats     stats_;
-
-    unsigned long __internal_bus_cycles = 0;
 };
 
 LRUCache::LRUCache(uint32_t frames)
@@ -308,7 +306,6 @@ void LRUCache::access(uint64_t page, bool write)
     }
     else{
         stats_.miss++;
-        __internal_bus_cycles++;
         Node *n = alloc_node();
         n->page = page;
         n->dirty = write;
@@ -347,8 +344,6 @@ private:
     DList working_;
     DList cf_clean_;
     DList cf_dirty_;
-
-    unsigned long __internal_bus_cycles = 0; 
 };
 
 CFLRUCache::CFLRUCache(uint32_t frames)
@@ -427,7 +422,6 @@ void CFLRUCache::access(uint64_t page, bool write)
      }
      else{
         stats_.miss++;
-        __internal_bus_cycles++;
         Node* n = alloc_node();
         n->page = page;
         n->dirty = write;
